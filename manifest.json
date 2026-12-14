@@ -1,0 +1,70 @@
+{
+  "$schema": "./atomd/manifest.schema.json",
+  "id": "flomo-sync",
+  "name": "%plugin.name%",
+  "version": "1.0.0",
+  "description": "%plugin.description%",
+  "author": "Dinox",
+  "authorUrl": "https://dinoai.chatgo.pro",
+  "repo": "ryzencool/atomd-flomo-sync",
+  "icon": "icon.png",
+  "api": 1,
+  "minApi": "1.63",
+  "contributes": {
+    "commands": [
+      { "id": "flomo-sync.import", "title": "%command.import%", "icon": "download" },
+      { "id": "flomo-sync.forget", "title": "%command.forget%" }
+    ],
+    "settings": [
+      {
+        "key": "mode",
+        "type": "select",
+        "title": "%setting.mode%",
+        "description": "%setting.mode.help%",
+        "default": "day",
+        "options": [
+          { "value": "day", "label": "%setting.mode.day%" },
+          { "value": "daily", "label": "%setting.mode.daily%" },
+          { "value": "card", "label": "%setting.mode.card%" }
+        ],
+        "scope": "synced"
+      },
+      {
+        "key": "folder",
+        "type": "string",
+        "title": "%setting.folder%",
+        "description": "%setting.folder.help%",
+        "default": "flomo",
+        "scope": "synced"
+      },
+      {
+        "key": "cardName",
+        "type": "select",
+        "title": "%setting.cardName%",
+        "description": "%setting.cardName.help%",
+        "default": "title",
+        "options": [
+          { "value": "title", "label": "%setting.cardName.title%" },
+          { "value": "time", "label": "%setting.cardName.time%" }
+        ],
+        "scope": "synced"
+      }
+    ]
+  },
+  "grants": {
+    "fs": {
+      "read": [
+        "${dataDir}"
+      ],
+      "write": [
+        "${dataDir}"
+      ]
+    },
+    "host": [
+      "atomd.editor.read",
+      "atomd.panel.post",
+      "atomd.ui.render",
+      "atomd.view.setState"
+    ]
+  }
+}

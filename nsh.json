@@ -1,0 +1,46 @@
+{
+  "build": 1,
+  "capabilities": {
+    "fs": {
+      "read": [
+        "${dataDir}"
+      ],
+      "write": [
+        "${dataDir}"
+      ]
+    },
+    "host": [
+      "atomd.data.pick",
+      "atomd.data.unzip",
+      "atomd.editor.read",
+      "atomd.panel.post",
+      "atomd.settings.get",
+      "atomd.storage.batch",
+      "atomd.storage.list",
+      "atomd.ui.confirm",
+      "atomd.ui.notify",
+      "atomd.ui.render",
+      "atomd.ui.status",
+      "atomd.vault.attach",
+      "atomd.vault.create",
+      "atomd.vault.files",
+      "atomd.vault.periodic",
+      "atomd.vault.read",
+      "atomd.vault.stat",
+      "atomd.vault.write",
+      "atomd.view.setState"
+    ]
+  },
+  "entry": "App.tsx",
+  "id": "dev.atomd.plugin.flomo-sync",
+  "name": "flomo-sync",
+  "resolve": {
+    "alias": {
+      "atomd": "./atomd/index.ts",
+      "atomd/panel": "./atomd/panel.tsx",
+      "atomd/test": "./atomd/test.ts"
+    }
+  },
+  "theme": "atomd/theme.json",
+  "version": "1.0.0"
+}
