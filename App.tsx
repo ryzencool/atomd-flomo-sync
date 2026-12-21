@@ -6,7 +6,7 @@
 import * as fs from "fs/promises";
 import process from "process";
 import {
-  call, confirm, createFile, getSettings, notify, onCommand, queryFiles, readFile, setStatus, t, writeFile,
+  call, t, dialog, vault, settings, toast, commands, statusBar,
 } from "atomd";
 // Ships manifest.json, the icon and the translations in the package.
 import "./atomd/assets";
@@ -27,13 +27,13 @@ const labels = () => ({ voice: t("note.voice"), missing: t("note.missing") });
 
 // ------------------------------------------------------------ records
 
-const vault = { scope: "vault" as const };
+const vaultScope = { scope: "vault" as const };
 
 /** Every memo imported before, by id (`m/<id>`). */
 async function readRecords(): Promise<Map<string, Rec>> {
   const out = new Map<string, Rec>();
   for (let after: string | undefined; ; ) {
-    const { entries, next } = await call("atomd.storage.list", { prefix: "m/", values: true, limit: 1000, ...(after ? { after } : {}), ...vault });
+    const { entries, next } = await call("atomd.storage.list", { prefix: "m/", values: true, limit: 1000, ...(after ? { after } : {}), ...vaultScope });
     for (const e of entries) out.set(e.key.slice(2), e.value as Rec);
     if (!next) return out;
     after = next;
@@ -45,17 +45,17 @@ async function saveRecords(records: Map<string, Rec>, dropped: string[]) {
     ...dropped.map((id) => ({ op: "delete" as const, key: `m/${id}` })),
     ...[...records].map(([id, value]) => ({ op: "set" as const, key: `m/${id}`, value })),
   ];
-  for (let i = 0; i < ops.length; i += 500) await call("atomd.storage.batch", { ops: ops.slice(i, i + 500), ...vault });
+  for (let i = 0; i < ops.length; i += 500) await call("atomd.storage.batch", { ops: ops.slice(i, i + 500), ...vaultScope });
 }
 
 async function forget() {
   const records = await readRecords();
-  if (!records.size) return notify(t("notice.nothingToForget"));
-  const ok = await confirm(t("forget.title", { count: records.size }), { message: t("forget.message"), confirmLabel: t("forget.confirm"), danger: true });
+  if (!records.size) return toast.show(t("notice.nothingToForget"));
+  const ok = await dialog.confirm(t("forget.title", { count: records.size }), { message: t("forget.message"), confirmLabel: t("forget.confirm"), danger: true });
   if (!ok) return;
   const ops = [...records.keys()].map((id) => ({ op: "delete" as const, key: `m/${id}` }));
-  for (let i = 0; i < ops.length; i += 500) await call("atomd.storage.batch", { ops: ops.slice(i, i + 500), ...vault });
-  notify(t("notice.forgotten", { count: records.size }));
+  for (let i = 0; i < ops.length; i += 500) await call("atomd.storage.batch", { ops: ops.slice(i, i + 500), ...vaultScope });
+  toast.show(t("notice.forgotten", { count: records.size }));
 }
 
 // ------------------------------------------------------------ the export
@@ -83,12 +83,12 @@ async function readExport(): Promise<{ memos: Memo[]; skipped: number } | null> 
     to: WORK, title: t("pick.title"), filters: [{ name: t("pick.filter"), extensions: ["zip"] }],
   }, { timeout: 0 });
   if (!picked?.length) return null;
-  setStatus(t("status.unpacking"), { icon: "download" });
+  statusBar.set(t("status.unpacking"), { icon: "download" });
   const { files } = await call("atomd.data.unzip", { from: picked[0].path, to: `${WORK}/export` }, { timeout: 0 });
   const entries = new Set(files.filter((f) => !f.includes("__MACOSX/")));
   const pages = [...entries].filter((f) => /\.html?$/i.test(f));
   if (!pages.length) throw new Stop(t("error.notExport"));
-  setStatus(t("status.reading"), { icon: "download" });
+  statusBar.set(t("status.reading"), { icon: "download" });
   const memos: Memo[] = [];
   let skipped = 0;
   for (const page of pages) {
@@ -107,21 +107,21 @@ function vaultIo(): Io {
   return {
     async read(path) {
       if (!(await call("atomd.vault.stat", { path }))) return null;
-      const file = await readFile(path);
+      const file = await vault.read(path);
       return { text: file.text ?? "", hash: file.hash };
     },
     exists: async (path) => (await call("atomd.vault.stat", { path })) != null,
-    create: async (path, text) => (await createFile(path, { text })).hash,
-    write: async (path, text, ifHash) => (await writeFile(path, { text }, ifHash)).hash,
+    create: async (path, text) => (await vault.create(path, { text })).hash,
+    write: async (path, text, ifHash) => (await vault.write(path, { text }, ifHash)).hash,
     attach: async (note, entry, name) => (await call("atomd.vault.attach", { to: note, name, from: entry }, { timeout: 0 })).link,
     async daily(day) {
-      const note = await call("atomd.vault.periodic", { period: "day", date: day, create: true });
+      const note = await call("atomd.vault.periodicFile", { period: "day", date: day, create: true });
       return note?.exists ? note.path : null;
     },
     async cards() {
       const found = new Map<string, string>();
       for (let cursor: string | null = null, waited = 0; ; ) {
-        const page = await queryFiles({
+        const page = await vault.queryFiles({
           where: { field: "frontmatter.flomo_id", op: "exists" },
           select: ["path", "frontmatter.flomo_id"],
           limit: 1000,
@@ -143,7 +143,7 @@ function vaultIo(): Io {
         cursor = page.next;
       }
     },
-    progress: (done, total) => setStatus(t("status.importing", { done, total }), { icon: "download" }),
+    progress: (done, total) => statusBar.set(t("status.importing", { done, total }), { icon: "download" }),
   };
 }
 
@@ -163,10 +163,10 @@ function summary(r: Result): string {
 }
 
 async function run() {
-  if (running) return notify(t("notice.running"));
+  if (running) return toast.show(t("notice.running"));
   running = true;
   try {
-    const o = await getSettings<Options>();
+    const o = await settings.get<Options>();
     const folder = folderPath(o.folder ?? "flomo");
     if (folder === undefined) throw new Stop(t("error.folder", { folder: o.folder }));
     const mode: Mode = o.mode === "card" || o.mode === "daily" ? o.mode : "day";
@@ -176,7 +176,7 @@ async function run() {
     const records = await readRecords();
     const known = memoIds(memos).filter((id) => records.has(id)).length;
     const media = (kind: string) => memos.reduce((n, m) => n + m.media.filter((x) => x.kind === kind).length, 0);
-    const ok = await confirm(t("confirm.title", { count: memos.length }), {
+    const ok = await dialog.confirm(t("confirm.title", { count: memos.length }), {
       message: [
         t("confirm.range", { from: dayOf(memos[0]), to: dayOf(memos[memos.length - 1]) }),
         t("confirm.media", { images: media("image"), voices: media("audio"), files: media("file") }),
@@ -193,17 +193,17 @@ async function run() {
     const conflicts = result.conflicts.length
       ? "\n" + t("notice.conflicts", { notes: result.conflicts.slice(0, 3).map((p) => p.split("/").pop()).join("、"), more: result.conflicts.length > 3 ? "…" : "" })
       : "";
-    notify(t("notice.done", { details: summary(result) }) + conflicts);
+    toast.show(t("notice.done", { details: summary(result) }) + conflicts);
   } catch (e) {
-    notify(e instanceof Stop ? e.message : e instanceof NoDaily ? t("error.noDaily") : t("notice.failed", { error: message(e) }));
+    toast.show(e instanceof Stop ? e.message : e instanceof NoDaily ? t("error.noDaily") : t("notice.failed", { error: message(e) }));
   } finally {
     running = false;
-    setStatus(null);
+    statusBar.set(null);
     await removeTree(own(WORK)).catch(() => {});
   }
 }
 
-onCommand((id) => {
+commands.onInvoked((id) => {
   if (id === "flomo-sync.import") void run();
   else if (id === "flomo-sync.forget") void forget();
 });

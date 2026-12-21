@@ -8,8 +8,7 @@
   "authorUrl": "https://dinoai.chatgo.pro",
   "repo": "ryzencool/atomd-flomo-sync",
   "icon": "icon.png",
-  "api": 1,
-  "minApi": "1.63",
+  "api": 2,
   "contributes": {
     "commands": [
       { "id": "flomo-sync.import", "title": "%command.import%", "icon": "download" },
@@ -63,7 +62,7 @@
     "host": [
       "atomd.editor.read",
       "atomd.panel.post",
-      "atomd.ui.render",
+      "atomd.view.render",
       "atomd.view.setState"
     ]
   }
